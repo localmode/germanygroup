@@ -1,0 +1,78 @@
+// يُضاف إلى prisma/schema.prisma الحالي
+// وحدة أوامر الصيانة (Work Orders) بنمط Odoo
+
+enum WorkOrderStage {
+  RECEIVED       // تم الاستلام
+  DIAGNOSIS      // قيد الفحص والتشخيص
+  WAITING_PARTS  // بانتظار قطع الغيار
+  IN_PROGRESS    // قيد التنفيذ والإصلاح
+  QUALITY_CHECK  // فحص الجودة
+  READY          // جاهز للتسليم
+  DELIVERED      // تم التسليم
+  CANCELLED      // ملغى
+}
+
+enum WorkOrderPriority {
+  LOW            // منخفضة
+  NORMAL         // عادية
+  HIGH           // مرتفعة
+  URGENT         // عاجلة
+}
+
+model WorkOrder {
+  id              String            @id @default(cuid())
+  orderNumber     String            @unique // مثال: WO-2026-0001
+  stage           WorkOrderStage    @default(RECEIVED)
+  priority        WorkOrderPriority @default(NORMAL)
+  complaint       String            // وصف شكوى العميل عند الاستلام
+  diagnosisNotes  String?           // ملاحظات الفحص والتشخيص الفني
+  odometerIn      Int?              // قراءة العداد عند الاستلام (كم)
+  receivedAt      DateTime          @default(now())
+  expectedAt      DateTime?         // الموعد المتوقع للتسليم
+  deliveredAt     DateTime?         // تاريخ التسليم الفعلي
+
+  // العلاقات الأساسية
+  customerId      String
+  vehicleId       String
+  createdById     String
+  technicianId    String?
+  technician      User?             @relation("AssignedWorkOrders", fields: [technicianId], references: [id])
+  createdBy       User              @relation("CreatedWorkOrders", fields: [createdById], references: [id])
+
+  // قطع الغيار المرتبطة بأمر الصيانة
+  parts           WorkOrderPart[]
+  // سجل انتقال المراحل (Chatter / History بنمط Odoo)
+  stageLogs       WorkOrderStageLog[]
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([stage])
+  @@index([technicianId])
+  @@index([vehicleId])
+}
+
+model WorkOrderPart {
+  id              String    @id @default(cuid())
+  workOrderId     String
+  workOrder       WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  partNumber      String    // رقم القطعة (Mercedes OEM)
+  partName        String    // اسم القطعة بالعربية
+  quantity        Int       @default(1)
+  unitPrice       Decimal   @db.Decimal(10, 2)
+  issued          Boolean   @default(false) // هل تم صرفها من المخزن
+  issuedById      String?
+  issuedAt        DateTime?
+  createdAt       DateTime  @default(now())
+}
+
+model WorkOrderStageLog {
+  id              String          @id @default(cuid())
+  workOrderId     String
+  workOrder       WorkOrder       @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  fromStage       WorkOrderStage?
+  toStage         WorkOrderStage
+  note            String?
+  changedById     String
+  changedAt       DateTime        @default(now())
+}
